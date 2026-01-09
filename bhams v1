@@ -1,0 +1,140 @@
+QUESTIONS = pd.DataFrame([
+    {
+        "id": 1,
+        "text": "Mental fog or slowed thinking",
+        "domain": "Arousal & Cognitive Clarity",
+        "primary_nt": "Acetylcholine",
+        "weight": 1.2
+    },
+    {
+        "id": 2,
+        "text": "Persistent low or flat mood",
+        "domain": "Mood Regulation",
+        "primary_nt": "Serotonin",
+        "weight": 1.3
+    },
+    {
+        "id": 3,
+        "text": "Difficulty focusing or sustaining attention",
+        "domain": "Attention & Executive Function",
+        "primary_nt": "Dopamine",
+        "weight": 1.1
+    },
+    {
+        "id": 4,
+        "text": "Difficulty winding down or falling asleep",
+        "domain": "Sleep & Circadian Regulation",
+        "primary_nt": "Melatonin",
+        "weight": 1.2
+    }
+])
+
+LIKERT_LABELS = [
+    "Never",
+    "Rarely",
+    "Sometimes",
+    "Often",
+    "Very Often"
+]
+
+LIKERT_MAX = 4
+
+# -----------------------------
+# STREAMLIT UI
+# -----------------------------
+st.set_page_config(page_title="BHAMS Demo", layout="centered")
+
+st.title("BHAMS – Brain Health Assessment")
+st.caption("Educational, non-diagnostic brain health assessment")
+
+st.markdown(
+    """
+BHAMS helps identify **patterns in brain regulation** across sleep, mood,
+attention, and arousal.  
+This is **not** a medical diagnosis.
+"""
+)
+
+st.divider()
+
+# -----------------------------
+# QUESTIONNAIRE
+# -----------------------------
+st.subheader("Assessment")
+
+answers = {}
+
+for _, row in QUESTIONS.iterrows():
+    answers[row["id"]] = st.radio(
+        row["text"],
+        options=list(range(5)),
+        format_func=lambda x: LIKERT_LABELS[x],
+        horizontal=True
+    )
+
+st.divider()
+
+# -----------------------------
+# RUN ASSESSMENT
+# -----------------------------
+if st.button("View Results"):
+
+    df = QUESTIONS.copy()
+    df["value"] = df["id"].map(answers)
+    df["weighted"] = df["value"] * df["weight"]
+
+    # DOMAIN SCORING
+    domain_scores = {}
+    for domain, g in df.groupby("domain"):
+        score = (g["weighted"].sum() /
+                 (LIKERT_MAX * g["weight"].sum())) * 100
+        domain_scores[domain] = round(score, 1)
+
+    # NT BURDEN
+    nt_raw = (
+        df.groupby("primary_nt")
+        .apply(lambda x: (x["value"] * x["weight"]).sum())
+    )
+
+    nt_max = nt_raw.max()
+    nt_scores = (nt_raw / nt_max * 100).round(1)
+
+    # ESCALATION LOGIC
+    escalation = len([v for v in domain_scores.values() if v >= 80]) >= 2
+
+    # -----------------------------
+    # RESULTS DISPLAY
+    # -----------------------------
+    st.subheader("Brain Health Snapshot")
+
+    for domain, score in domain_scores.items():
+        if score < 40:
+            label = "Stable"
+        elif score < 70:
+            label = "Moderate strain"
+        else:
+            label = "Needs support"
+
+        st.markdown(f"**{domain}**")
+        st.progress(score / 100)
+        st.caption(f"{label} ({score}%)")
+        st.write("")
+
+    st.subheader("Neurotransmitter Burden")
+    for nt, score in nt_scores.items():
+        st.markdown(f"**{nt}**")
+        st.progress(score / 100)
+        st.caption(f"{score}% relative load")
+        st.write("")
+
+    if escalation:
+        st.warning(
+            "Some patterns suggest that additional professional support "
+            "may be helpful. If you experience persistent distress, "
+            "consider speaking with a qualified healthcare professional."
+        )
+
+    st.caption(
+        "This report reflects patterns based on your responses. "
+        "It does not diagnose conditions or replace professional care."
+    )
